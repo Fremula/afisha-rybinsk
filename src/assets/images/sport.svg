@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700">
+  <defs>
+    <linearGradient id="sportGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7f1d1d"/>
+      <stop offset="50%" stop-color="#0f0f0f"/>
+      <stop offset="100%" stop-color="#030303"/>
+    </linearGradient>
+    <radialGradient id="sportSpot" cx="50%" cy="30%" r="60%">
+      <stop offset="0%" stop-color="#dc262660"/>
+      <stop offset="100%" stop-color="#dc262600"/>
+    </radialGradient>
+  </defs>
+  <rect width="1000" height="700" fill="url(#sportGrad)"/>
+  <circle cx="500" cy="210" r="200" fill="url(#sportSpot)"/>
+  <circle cx="500" cy="340" r="70" fill="#fca5a5" opacity="0.95" stroke="#ffffff" stroke-width="6"/>
+  <path d="M 440 310 Q 470 280 500 310 Q 530 280 560 310" stroke="#ffffff" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <path d="M 440 370 Q 470 400 500 370 Q 530 400 560 370" stroke="#ffffff" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <text x="500" y="500" font-family="Arial, sans-serif" font-size="28" font-weight="bold" fill="#ffffff" text-anchor="middle">Хоккей с мячом</text>
+  <text x="500" y="540" font-family="Arial, sans-serif" font-size="20" fill="#fca5a5" text-anchor="middle">Стадион «Химик» • Рыбинск</text>
+  <path d="M 220 460 L 280 460 L 280 520 L 220 520 Z" fill="#4ade80" opacity="0.9"/>
+  <path d="M 720 460 L 780 460 L 780 520 L 720 520 Z" fill="#4ade80" opacity="0.9"/>
+  <rect x="240" y="480" width="40" height="10" fill="#ffffff" opacity="0.8"/>
+  <rect x="740" y="480" width="40" height="10" fill="#ffffff" opacity="0.8"/>
+  <circle cx="300" cy="600" r="15" fill="#ffffff" opacity="0.6"/>
+  <circle cx="700" cy="600" r="15" fill="#ffffff" opacity="0.6"/>
+</svg>

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700">
+  <defs>
+    <linearGradient id="quizGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="50%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <radialGradient id="quizSpot" cx="40%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#4f46e560"/>
+      <stop offset="100%" stop-color="#4f46e500"/>
+    </radialGradient>
+  </defs>
+  <rect width="1000" height="700" fill="url(#quizGrad)"/>
+  <circle cx="400" cy="240" r="200" fill="url(#quizSpot)"/>
+  <text x="500" y="400" font-family="Arial, sans-serif" font-size="64" font-weight="bold" fill="#ffffff" text-anchor="middle">Q</text>
+  <text x="500" y="460" font-family="Arial, sans-serif" font-size="26" fill="#c7d2fe" text-anchor="middle">Рыбинский квиз • Бар «Кораблик»</text>
+  <path d="M 240 420 L 300 420 L 300 480 L 340 480 L 340 420 L 400 420 L 400 360 L 440 360 L 440 420 L 500 420" stroke="#818cf8" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="620" y="380" width="140" height="60" rx="12" fill="#c084fc" opacity="0.9"/>
+  <rect x="640" y="400" width="30" height="20" rx="4" fill="#ffffff" opacity="0.9"/>
+  <rect x="690" y="400" width="30" height="20" rx="4" fill="#ffffff" opacity="0.9"/>
+  <rect x="740" y="400" width="30" height="20" rx="4" fill="#ffffff" opacity="0.9"/>
+  <circle cx="720" cy="440" r="10" fill="#fbbf24"/>
+  <circle cx="760" cy="440" r="10" fill="#f59e0b"/>
+  <circle cx="800" cy="440" r="10" fill="#d97706"/>
+</svg>
