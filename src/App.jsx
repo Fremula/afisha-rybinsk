@@ -7,80 +7,7 @@ import { supabase } from './supabaseClient'
 
 const CATEGORIES = ['Все', 'Концерты', 'Квизы', 'Настолки', 'Спорт', 'Кино и театр', 'Выставки', 'Мастер-классы', 'Прогулки', 'Вечеринки', 'Другое']
 
-const INITIAL_EVENTS = [
-  {
-    id: 1,
-    title: 'Джаз над Волгой',
-    category: 'Концерты',
-    date: '15 авг • 20:00',
-    timeKey: '15 авг 20:00',
-    place: 'Летняя сцена музея-заповедника',
-    address: 'Рыбинск, Волжская набережная, 2 (территория музея-заповедника)',
-    price: '500 ₽',
-    maxParticipants: null,
-    description:
-      'Летний джазовый фестиваль на открытом воздухе. Выступят лучшие джазовые коллективы Ярославской области и гостевые солисты из Москвы.',
-    rules: ['Возраст 16+', 'Бронь мест не требуется', 'Свободная посадка'],
-    images: [jazzCover, jazzCover, jazzCover],
-    interested: 128,
-    isCustom: false,
-    customCategory: '',
-  },
-  {
-    id: 2,
-    title: 'Рыбинский квиз',
-    category: 'Квизы',
-    date: '15 авг • 20:00',
-    timeKey: '15 авг 20:00',
-    place: 'Бар «Кораблик»',
-    address: 'Рыбинск, Волжская набережная, 15',
-    price: '300 ₽ с человека',
-    maxParticipants: null,
-    description:
-      'Интеллектуальная игра в формате pub quiz. Команды по 6 человек, вопросы на логику, эрудицию и знание Рыбинска.',
-    rules: ['Возраст 18+', 'Необходима предварительная запись', 'Дресс-код: casual'],
-    images: [quizCover, quizCover, quizCover],
-    interested: 64,
-    isCustom: false,
-    customCategory: '',
-  },
-  {
-    id: 3,
-    title: 'Вечер настольных игр',
-    category: 'Настолки',
-    date: '20 авг • 16:00',
-    timeKey: '20 авг 16:00',
-    place: 'Центральная библиотека им. В. В. Добролюбова',
-    address: 'Рыбинск, ул. Кирова, 27',
-    price: 'Бесплатно',
-    maxParticipants: null,
-    description:
-      'Еженедельный сбор любителей настольных игр. Более 50 игр: от party-игр до стратегий.',
-    rules: ['Возраст 12+', 'Запись не требуется', 'Можно принести свои игры'],
-    images: [boardgamesCover, boardgamesCover, boardgamesCover],
-    interested: 42,
-    isCustom: false,
-    customCategory: '',
-  },
-  {
-    id: 4,
-    title: 'Хоккей с мячом: «Химик» — гости',
-    category: 'Спорт',
-    date: '22 авг • 17:00',
-    timeKey: '22 авг 17:00',
-    place: 'Стадион «Химик»',
-    address: 'Рыбинск, стадион «Химик», ул. Свободы, 101',
-    price: '200 ₽ (дети до 12 лет — бесплатно)',
-    maxParticipants: null,
-    description:
-      'Матч чемпионата России по хоккею с мячом. Команда «Химик» принимает гостей.',
-    rules: ['Возраст 0+', 'Билеты в кассе и онлайн', 'Пронос еды и напитков запрещён'],
-    images: [sportCover, sportCover, sportCover],
-    interested: 210,
-    isCustom: false,
-    customCategory: '',
-  },
-]
+
 
 const STORAGE_KEYS = {
   events: 'afisha_events',
@@ -162,7 +89,7 @@ function App() {
   }
 
   const [events, setEvents] = useState(() =>
-    useSupabase ? [] : loadFromStorage(STORAGE_KEYS.events, INITIAL_EVENTS)
+    useSupabase ? [] : loadFromStorage(STORAGE_KEYS.events, [])
   )
   const [interestedCounts, setInterestedCounts] = useState(() =>
     useSupabase ? {} : loadFromStorage(STORAGE_KEYS.interested, {})
@@ -285,33 +212,7 @@ function App() {
         if (eventsError) throw eventsError
 
         let dbEvents = eventsData || []
-        if (dbEvents.length === 0) {
-          const seeded = INITIAL_EVENTS.map((ev) => ({
-            title: ev.title,
-            category: ev.category,
-            custom_category: '',
-            date: ev.date,
-            time_key: ev.timeKey,
-            raw_date: '',
-            raw_time: '',
-            place: ev.place,
-            address: ev.address,
-            price: ev.price,
-            max_participants: ev.maxParticipants,
-            description: ev.description,
-            rules: ev.rules || [],
-            images: ev.images.filter((img) => typeof img === 'string'),
-            interested: ev.interested || 0,
-            is_custom: false,
-            owner_token: 'system',
-          }))
-          const { data, error: seedError } = await supabase
-            .from('events')
-            .insert(seeded)
-            .select()
-          if (seedError) throw seedError
-          dbEvents = data || []
-        }
+
 
         if (cancelled) return
         setEvents(dbEvents.map(mapDbEvent))
