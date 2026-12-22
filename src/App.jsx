@@ -5,7 +5,7 @@ import boardgamesCover from './assets/images/boardgames.svg'
 import sportCover from './assets/images/sport.svg'
 import { supabase } from './supabaseClient'
 
-const CATEGORIES = ['Все', 'Концерты', 'Квизы', 'Настолки', 'Спорт', 'Кино и театр', 'Выставки', 'Мастер-классы', 'Прогулки', 'Вечеринки', 'Другое']
+const CATEGORIES = ['Все', 'От людей', 'Концерты', 'Квизы', 'Настолки', 'Спорт', 'Кино и театр', 'Выставки', 'Мастер-классы', 'Прогулки', 'Вечеринки', 'Другое']
 
 
 
@@ -41,6 +41,10 @@ const mapDbEvent = (db) => ({
   rawTime: db.raw_time || '',
   place: db.place,
   address: db.address,
+  venue_name: db.venue_name || '',
+  location_area: db.location_area || '',
+  discounts: db.discounts || '',
+  restrictions: db.restrictions || '',
   price: db.price,
   maxParticipants: db.max_participants ?? null,
   description: db.description,
@@ -118,11 +122,15 @@ function App() {
 
   const [formData, setFormData] = useState({
     title: '',
-    category: 'Концерты',
+    category: 'От людей',
     date: '',
     time: '',
     place: '',
     address: '',
+    venue_name: '',
+    location_area: '',
+    discounts: '',
+    restrictions: '',
     price: '',
     maxParticipants: '',
     description: '',
@@ -144,11 +152,15 @@ function App() {
     const defaultYear = String(today.getFullYear())
     setFormData({
       title: '',
-      category: 'Концерты',
+      category: 'От людей',
       date: `${defaultYear}-${defaultMonth}-${defaultDay}`,
       time: '19:00',
       place: '',
       address: '',
+      venue_name: '',
+      location_area: '',
+      discounts: '',
+      restrictions: '',
       price: '',
       maxParticipants: '',
       description: '',
@@ -329,6 +341,10 @@ function App() {
       rawTime: formData.time,
       place: formData.place,
       address: formData.address || 'Адрес не указан',
+      venue_name: formData.venue_name || '',
+      location_area: formData.location_area || '',
+      discounts: formData.discounts || '',
+      restrictions: formData.restrictions || '',
       price: formData.price || 'Бесплатно',
       maxParticipants: formData.maxParticipants ? Math.max(1, Number(formData.maxParticipants) || 1) : null,
       description: formData.description || 'Описание не добавлено',
@@ -368,11 +384,15 @@ function App() {
 
     setFormData({
       title: '',
-      category: 'Концерты',
+      category: 'От людей',
       date: '',
       time: '',
       place: '',
       address: '',
+      venue_name: '',
+      location_area: '',
+      discounts: '',
+      restrictions: '',
       price: '',
       maxParticipants: '',
       description: '',
@@ -512,6 +532,10 @@ function App() {
     raw_time: formData.time,
     place: formData.place,
     address: formData.address || 'Адрес не указан',
+    venue_name: formData.venue_name || null,
+    location_area: formData.location_area || null,
+    discounts: formData.discounts || null,
+    restrictions: formData.restrictions || null,
     price: formData.price || 'Бесплатно',
     max_participants:
       formData.maxParticipants
@@ -547,6 +571,10 @@ function App() {
       })(),
       place: ev.place,
       address: ev.address,
+      venue_name: ev.venue_name || '',
+      location_area: ev.location_area || '',
+      discounts: ev.discounts || '',
+      restrictions: ev.restrictions || '',
       price: ev.price,
       maxParticipants: ev.maxParticipants || '',
       description: ev.description,
@@ -585,6 +613,10 @@ function App() {
       rawTime: editFormData.time,
       place: editFormData.place,
       address: editFormData.address || 'Адрес не указан',
+      venue_name: editFormData.venue_name || '',
+      location_area: editFormData.location_area || '',
+      discounts: editFormData.discounts || '',
+      restrictions: editFormData.restrictions || '',
       price: editFormData.price || 'Бесплатно',
       maxParticipants: editFormData.maxParticipants ? Math.max(1, Number(editFormData.maxParticipants) || 1) : null,
       description: editFormData.description || 'Описание не добавлено',
@@ -597,11 +629,15 @@ function App() {
     setEditFormData(null)
     setFormData({
       title: '',
-      category: 'Концерты',
+      category: 'От людей',
       date: '',
       time: '',
       place: '',
       address: '',
+      venue_name: '',
+      location_area: '',
+      discounts: '',
+      restrictions: '',
       price: '',
       maxParticipants: '',
       description: '',
@@ -691,7 +727,9 @@ function App() {
                 onClick={() => { setActiveCategory(cat); setIsMoreCategoriesOpen(false) }}
                 className={`px-5 py-2 rounded-full text-sm font-medium transition-all ${
                   activeCategory === cat
-                    ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/30'
+                    ? cat === 'От людей'
+                      ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/30'
+                      : 'bg-purple-600 text-white shadow-lg shadow-purple-500/30'
                     : 'bg-gray-800 text-gray-300 hover:bg-gray-700 hover:text-white border border-gray-700'
                 }`}
               >
@@ -767,7 +805,13 @@ function App() {
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
                 <div className="absolute inset-0 bg-black/40 group-hover:bg-black/20 transition-all" />
-                <span className="absolute top-3 left-3 px-2 py-1 rounded text-xs font-semibold bg-purple-600/90 text-white backdrop-blur">
+                <span
+                  className={`absolute top-3 left-3 px-2 py-1 rounded text-xs font-semibold text-white backdrop-blur ${
+                    event.category === 'От людей'
+                      ? 'bg-orange-500/90 shadow-lg shadow-orange-500/30'
+                      : 'bg-purple-600/90'
+                  }`}
+                >
                   {event.category === 'Другое' && event.customCategory
                     ? event.customCategory
                     : event.category}
@@ -790,6 +834,14 @@ function App() {
               <div className="p-5">
                 <h2 className="text-xl font-bold text-white mb-1">{event.title}</h2>
                 <p className="text-gray-400 text-sm mb-3">{event.date}</p>
+                {event.location_area && event.location_area !== 'Рыбинск' && (
+                  <span className="inline-block mb-2 text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-900/50 text-amber-200 border border-amber-700/50 uppercase tracking-wider">
+                    {event.location_area}
+                  </span>
+                )}
+                {event.venue_name ? (
+                  <p className="text-sm font-medium text-gray-300">{event.venue_name}</p>
+                ) : null}
                 <p className="text-gray-300 text-sm mb-4">{event.place}</p>
                 {event.maxParticipants && (
                   <div className="mb-3">
@@ -927,7 +979,13 @@ function App() {
               <div className="p-6 overflow-y-auto flex-1">
                 <div className="flex justify-between items-start mb-4">
                   <div>
-                    <span className="inline-block px-2.5 py-1 rounded bg-purple-600 text-[10px] font-semibold uppercase tracking-wider">
+                    <span
+                      className={`inline-block px-2.5 py-1 rounded text-[10px] font-semibold uppercase tracking-wider text-white ${
+                        event.category === 'От людей'
+                          ? 'bg-orange-500/90'
+                          : 'bg-purple-600'
+                      }`}
+                    >
                       {event.category === 'Другое' && event.customCategory
                         ? event.customCategory
                         : event.category}
@@ -976,9 +1034,34 @@ function App() {
                   </div>
                 </div>
                 <div className="mb-6">
+                  {event.location_area && event.location_area !== 'Рыбинск' && (
+                    <span className="inline-block mb-2 text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-900/50 text-amber-200 border border-amber-700/50 uppercase tracking-wider">
+                      {event.location_area}
+                    </span>
+                  )}
+                  {event.venue_name && (
+                    <>
+                      <span className="block text-white font-semibold mb-1">Место проведения</span>
+                      <p className="text-gray-300 leading-relaxed">{event.venue_name}</p>
+                    </>
+                  )}
                   <span className="block text-white font-semibold mb-2">Адрес</span>
                   <p className="text-gray-300 leading-relaxed">{event.address}</p>
                 </div>
+
+                {event.discounts && (
+                  <div className="mb-6">
+                    <span className="block text-white font-semibold mb-1">Скидки и условия</span>
+                    <p className="text-gray-300 leading-relaxed">{event.discounts}</p>
+                  </div>
+                )}
+
+                {event.restrictions && (
+                  <div className="mb-6">
+                    <span className="block text-white font-semibold mb-1">Ограничения</span>
+                    <p className="text-gray-300 leading-relaxed">{event.restrictions}</p>
+                  </div>
+                )}
 
                 <div className="mb-6">
                   <h3 className="text-white font-semibold mb-3">Описание</h3>
@@ -1252,6 +1335,76 @@ function App() {
                       }
                     }}
                     placeholder="Волжская набережная, 15"
+                    className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white focus:ring-2 focus:ring-purple-500 outline-none text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-300 mb-1">
+                    Название зала или площадки
+                  </label>
+                  <input
+                    value={editingEventId ? editFormData?.venue_name : formData.venue_name}
+                    onChange={(e) => {
+                      if (editingEventId) {
+                        setEditFormData({ ...editFormData, venue_name: e.target.value })
+                      } else {
+                        setFormData({ ...formData, venue_name: e.target.value })
+                      }
+                    }}
+                    placeholder="Например, «Гнездо», «Бородино» или открытая площадка"
+                    className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white focus:ring-2 focus:ring-purple-500 outline-none text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-300 mb-1">
+                    Район / локация
+                  </label>
+                  <input
+                    value={editingEventId ? editFormData?.location_area : formData.location_area}
+                    onChange={(e) => {
+                      if (editingEventId) {
+                        setEditFormData({ ...editFormData, location_area: e.target.value })
+                      } else {
+                        setFormData({ ...formData, location_area: e.target.value })
+                      }
+                    }}
+                    placeholder="Например, Дёмино, Кстово (оставьте пустым для Рыбинска)"
+                    className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white focus:ring-2 focus:ring-purple-500 outline-none text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-300 mb-1">
+                    Скидки и условия
+                  </label>
+                  <textarea
+                    value={editingEventId ? editFormData?.discounts : formData.discounts}
+                    onChange={(e) => {
+                      if (editingEventId) {
+                        setEditFormData({ ...editFormData, discounts: e.target.value })
+                      } else {
+                        setFormData({ ...formData, discounts: e.target.value })
+                      }
+                    }}
+                    rows={2}
+                    placeholder="Например, студентам и пенсионерам — скидка 20%"
+                    className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white focus:ring-2 focus:ring-purple-500 outline-none text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-300 mb-1">
+                    Ограничения
+                  </label>
+                  <textarea
+                    value={editingEventId ? editFormData?.restrictions : formData.restrictions}
+                    onChange={(e) => {
+                      if (editingEventId) {
+                        setEditFormData({ ...editFormData, restrictions: e.target.value })
+                      } else {
+                        setFormData({ ...formData, restrictions: e.target.value })
+                      }
+                    }}
+                    rows={2}
+                    placeholder="Например, 18+, запись обязательна, дресс-код: casual"
                     className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white focus:ring-2 focus:ring-purple-500 outline-none text-sm"
                   />
                 </div>
