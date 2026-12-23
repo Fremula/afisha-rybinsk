@@ -11,6 +11,7 @@ import html
 import json
 import os
 import re
+import time
 from typing import Any, Dict, List, Optional
 
 import requests
@@ -42,6 +43,11 @@ VK_GROUPS: List[str] = [
     "dkvempel",
     "rybmus",
     "demino_live",
+    "koprino_yar",
+    "5verst_rybinsk",
+    "biblio_raduga",
+    "dk_volzhsky",
+    "mc_maximum_rybinsk",
 ]
 POSTS_PER_GROUP = 10
 # Временно расширено до 7 дней, чтобы первые запуски заполнили афишу выходных.
@@ -61,7 +67,7 @@ ALLOWED_CATEGORIES = [
     "Детям",
     "Другое",
 ]
-ALLOWED_AREAS = ["Дёмино", "Кстово", "Рыбинск"]
+ALLOWED_AREAS = ["Дёмино", "Кстово", "Коприно", "Рыбинск"]
 
 REQUIRED_ENV_VARS = {
     "VK_SERVICE_TOKEN": VK_SERVICE_TOKEN,
@@ -154,6 +160,15 @@ def extract_photos(attachments: List[Dict[str, Any]]) -> List[str]:
             photos.append(url)
     return photos[:2]
 
+def clean_images(urls: List[str]) -> List[str]:
+    """Оставить только валидные http/https URL изображений."""
+    cleaned: List[str] = []
+    for url in urls or []:
+        if isinstance(url, str) and url.startswith(("http://", "https://")):
+            cleaned.append(url)
+    return cleaned
+
+
 def is_post_fresh(timestamp: int) -> bool:
     now = dt.datetime.now(dt.timezone.utc)
     post_time = dt.datetime.fromtimestamp(timestamp, tz=dt.timezone.utc)
@@ -186,20 +201,47 @@ def supabase_has_source_url(source_url: str) -> bool:
 
 
 def call_mistral(text: str) -> Optional[Dict[str, Any]]:
+    moscow_tz = dt.timezone(dt.timedelta(hours=3))
+    today = dt.datetime.now(moscow_tz)
+    today_str = today.strftime("%d.%m.%Y")
+    current_year = today.strftime("%Y")
     system_prompt = (
-        "Ты — редактор афиши событий города Рыбинск и пригородов (Дёмино, Кстово). "
+        f"Ты — редактор афиши событий города Рыбинск и пригородов (Дёмино, Кстово). "
+        f"Сегодняшняя дата: {today_str} (текущий год — {current_year}). Если в посте "
+        f"указаны только число и месяц без года, обязательно подставляй ближайшую "
+        f"будущую дату относительно сегодняшнего дня, никогда не ставь 2024 или 2025 "
+        f"год! "
+        "Справочник известных площадок Рыбинска и пригородов (если в посте упоминается "
+        "одна из них без адреса, подставь точный адрес, а название площадки оставь в "
+        "venue_name): "
+        "- Рыбинский драматический театр: ул. Крестовая, 17а; "
+        "- ДК «Авиатор»: пр. Ленина, 148; "
+        "- Общественно-культурный центр (ОКЦ): ул. Чкалова, 89; "
+        "- ДК «Вымпел»: ул. Кораблестроителей, 6; "
+        "- Рыбинский музей-заповедник: Волжская набережная, 2; "
+        "- Арт-клуб «Перекрёсток»: ул. Луначарского, 58а; "
+        "- Рыбинский театр кукол: ул. Вокзальная, 14; "
+        "- БИЦ «Радуга»: пр. Ленина, 184; "
+        "- ДС «Полёт»: Волжская набережная, 40; "
+        "- ЦЛС «Дёмино»: Рыбинский район, д. Дёмино (location_area: \"Дёмино\"); "
+        "- Парк-отель «Кстово»: Рыбинский район, п. Кстово (location_area: \"Кстово\"); "
+        "- Парк-отель «Бухта Коприно»: Рыбинский район, д. Погорелка (location_area: \"Коприно\"). "
+        "Если адрес не известен и не из справочника, оставь address пустым, но заполни "
+        "venue_name названием места. "
         "Проанализируй текст поста из ВКонтакте и определи, анонсирует ли он реальное "
         "предстоящее событие. Если пост не является анонсом события (новости, мемы, "
         "объявления о потерянных животных, реклама без даты), верни строго: "
         '{"is_event": false}. Если это событие, верни JSON с полями: title, category, '
-        "location_area, venue_name, address, raw_date, date (YYYY-MM-DD), raw_time, "
-        "time_key (YYYY-MM-DD HH:MM), price, discounts, restrictions, max_participants, "
-        "description. category: \"От людей\" — для народных/общественных встреч, "
-        "походов, мастер-классов, местных собраний; для коммерческих/учрежденияских "
-        "событий одна из: \"Концерты\", \"Театр\", \"Квизы и игры\", \"Спорт\", "
-        "\"Детям\", \"Другое\". location_area: \"Дёмино\", \"Кстово\" или \"Рыбинск\". "
-        "discounts, restrictions, max_participants — null, если не указаны. "
-        "Верни только валидный JSON без дополнительного текста."
+        "location_area, venue_name, address, raw_date, date (строго YYYY-MM-DD для "
+        "сортировки), raw_time, time_key (YYYY-MM-DD HH:MM), price, discounts, "
+        "restrictions, max_participants, description. category: \"От людей\" — СТРОГО для неформальных сообщественных встреч и базовых инициатив (беговые клубы типа «5 вёрст», встречи любителей настолок, походы, добровольческие субботники, районные инициативы, неформальные джимы/импровизационные джимы). Официальные мероприятия, мастер-классы и лекции в государственных музеях («Рыбинский музей-заповедник»), Дворцах культуры («ДК»), театрах и на коммерческих площадках НЕ относятся к \"От людей\" — они строго в одну из стандартных категорий: \"Концерты\", \"Театр\", \"Квизы и игры\", \"Спорт\", \"Де дям\", \"Де дям\", \"Другое\". "
+        "народных/общественных встреч, походов, мастер-классов, местных собраний; "
+        "для коммерческих/учрежденияских событий одна из: \"Концерты\", \"Театр\", "
+        "\"Квизы и игры\", \"Спорт\", \"Детям\", \"Другое\". location_area: \"Дёмино\", "
+        "\"Кстово\" или \"Рыбинск\". raw_date — строго в российском формате "
+        "DD.MM.YYYY (например, 26.12.2026). discounts, restrictions, max_participants "
+        "— null, если не указаны. Верни только валидный JSON без дополнительного "
+        "текста."
     )
     prompt = system_prompt + "\n\nТекст поста:\n" + text
     headers = {
@@ -210,10 +252,46 @@ def call_mistral(text: str) -> Optional[Dict[str, Any]]:
         "generationConfig": {"responseMimeType": "application/json"},
     }
     response = None
+    max_attempts = 3
+    retry_delay = 4
+    for attempt in range(1, max_attempts + 1):
+        try:
+            response = requests.post(
+                MISTRAL_API_URL, headers=headers, json=payload, timeout=60
+            )
+        except requests.exceptions.Timeout as exc:
+            if attempt < max_attempts:
+                log(
+                    f"Таймаут LLM API, повтор через {retry_delay}с "
+                    f"(попытка {attempt}/{max_attempts}): {exc}"
+                )
+                time.sleep(retry_delay)
+                continue
+            log(f"Ошибка LLM API после {max_attempts} попыток: {exc}")
+            return None
+        except Exception as exc:
+            body = response.text if response is not None else ""
+            log(f"Ошибка LLM API: {exc}\n{body}")
+            return None
+        if response.status_code in (429, 503):
+            body = response.text
+            if attempt < max_attempts:
+                log(
+                    f"LLM API вернул HTTP {response.status_code}, "
+                    f"повтор через {retry_delay}с "
+                    f"(попытка {attempt}/{max_attempts})\n{body}"
+                )
+                time.sleep(retry_delay)
+                continue
+            log(
+                f"Ошибка LLM API после {max_attempts} попыток: "
+                f"HTTP {response.status_code}\n{body}"
+            )
+            return None
+        break
+    if response is None:
+        return None
     try:
-        response = requests.post(
-            MISTRAL_API_URL, headers=headers, json=payload, timeout=60
-        )
         response.raise_for_status()
     except Exception as exc:
         body = response.text if response is not None else ""
@@ -256,17 +334,27 @@ def normalize_event(data: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     raw_time = (data.get("raw_time") or "").strip()
     time_key = (data.get("time_key") or f"{date_str} {raw_time}").strip()
 
-    venue_name = data.get("venue_name") or ""
+    raw_date = (data.get("raw_date") or "").strip()
+    if not re.fullmatch(r"\d{2}\.\d{2}\.\d{4}", raw_date):
+        try:
+            raw_date = dt.datetime.strptime(date_str, "%Y-%m-%d").strftime("%d.%m.%Y")
+        except (ValueError, TypeError):
+            raw_date = ""
+
+    venue_name = (data.get("venue_name") or "").strip()
+    address = (data.get("address") or "").strip()
+    if venue_name.lower() == address.lower():
+        venue_name = None
     return {
         "title": data.get("title") or "Без названия",
         "category": category,
         "custom_category": "",
         "date": date_str,
         "time_key": time_key,
-        "raw_date": data.get("raw_date") or date_str,
+        "raw_date": raw_date,
         "raw_time": raw_time,
         "place": venue_name or data.get("title") or "",
-        "address": data.get("address") or "",
+        "address": address,
         "venue_name": venue_name,
         "location_area": location_area,
         "discounts": null_if_empty(data.get("discounts")),
@@ -354,57 +442,67 @@ def send_telegram_summary(new_events: List[Dict[str, Any]]) -> None:
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
+    response = None
     try:
         response = requests.post(url, json=payload, timeout=30)
         response.raise_for_status()
         log(f"Telegram-отправка выполнена (событий: {len(new_events)})")
     except Exception as exc:
-        log(f"Ошибка отправки в Telegram: {exc}")
+        status = response.status_code if response is not None else "N/A"
+        body = response.text if response is not None else ""
+        log(
+            f"Ошибка отправки в Telegram: {exc}\n"
+            f"HTTP статус: {status}\nТело ответа: {body}"
+        )
 
 
 def process_group(domain: str) -> List[Dict[str, Any]]:
     found: List[Dict[str, Any]] = []
     posts = fetch_group_posts(domain)
     for post in posts:
-        owner_id = post.get("owner_id")
-        post_id = post.get("id")
-        post_link = f"https://vk.com/wall{owner_id}_{post_id}"
+        try:
+            owner_id = post.get("owner_id")
+            post_id = post.get("id")
+            post_link = f"https://vk.com/wall{owner_id}_{post_id}"
 
-        if post.get("is_pinned"):
-            log(f"[{domain}] пропуск закреплённого поста {post_link}")
-            continue
-        if post.get("marked_as_ads"):
-            log(f"[{domain}] пропуск рекламного поста {post_link}")
-            continue
-        timestamp = post.get("date", 0)
-        if not is_post_fresh(timestamp):
-            log(f"[{domain}] пропуск старого поста {post_link}")
-            continue
+            if post.get("is_pinned"):
+                log(f"[{domain}] пропуск закреплённого поста {post_link}")
+                continue
+            if post.get("marked_as_ads"):
+                log(f"[{domain}] пропуск рекламного поста {post_link}")
+                continue
+            timestamp = post.get("date", 0)
+            if not is_post_fresh(timestamp):
+                log(f"[{domain}] пропуск старого поста {post_link}")
+                continue
 
-        if supabase_has_source_url(post_link):
-            log(f"[{domain}] уже в базе, пропуск: {post_link}")
+            if supabase_has_source_url(post_link):
+                log(f"[{domain}] уже в базе, пропуск: {post_link}")
+                continue
+
+            text = clean_vk_text(post.get("text", ""))
+            if not text:
+                log(f"[{domain}] пустой текст, пропуск: {post_link}")
+                continue
+
+            photos = extract_photos(post.get("attachments", []))
+            log(
+                f"[{domain}] новый пост: {post_link} (фото: {len(photos)})"
+            )
+
+            parsed = call_mistral(text)
+            event = normalize_event(parsed)
+            if event is None:
+                log(f"[{domain}] не является событием, пропуск: {post_link}")
+                continue
+
+            event["images"] = clean_images(photos)
+            if insert_event(event, post_link):
+                found.append({**event, "source_url": post_link})
+                log(f"[{domain}] добавлено в Supabase: {event['title']}")
+        except Exception as e:
+            log(f"[{domain}] Ошибка обработки поста: {e}")
             continue
-
-        text = clean_vk_text(post.get("text", ""))
-        if not text:
-            log(f"[{domain}] пустой текст, пропуск: {post_link}")
-            continue
-
-        photos = extract_photos(post.get("attachments", []))
-        log(
-            f"[{domain}] новый пост: {post_link} (фото: {len(photos)})"
-        )
-
-        parsed = call_mistral(text)
-        event = normalize_event(parsed)
-        if event is None:
-            log(f"[{domain}] не является событием, пропуск: {post_link}")
-            continue
-
-        event["images"] = photos
-        if insert_event(event, post_link):
-            found.append({**event, "source_url": post_link})
-            log(f"[{domain}] добавлено в Supabase: {event['title']}")
 
     return found
 

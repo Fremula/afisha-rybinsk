@@ -4,6 +4,7 @@ import quizCover from './assets/images/quiz.svg'
 import boardgamesCover from './assets/images/boardgames.svg'
 import sportCover from './assets/images/sport.svg'
 import { supabase } from './supabaseClient'
+import { formatEventDate, formatEventDateTime, parseDateInput } from './dateUtils'
 
 const CATEGORIES = ['Все', 'От людей', 'Концерты', 'Квизы', 'Настолки', 'Спорт', 'Кино и театр', 'Выставки', 'Мастер-классы', 'Прогулки', 'Вечеринки', 'Другое']
 
@@ -29,6 +30,21 @@ function loadFromStorage(key, defaultValue) {
 function saveToStorage(key, value) {
   localStorage.setItem(key, JSON.stringify(value))
 }
+
+const FallbackCover = ({ className = '' }) => (
+  <div className={`absolute inset-0 z-0 flex items-center justify-center ${className}`} aria-hidden="true">
+    <div className="w-full h-full bg-gradient-to-br from-gray-800 via-gray-900 to-gray-800/90 flex flex-col items-center justify-center gap-3 p-6">
+      <svg className="w-12 h-12 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="18" rx="2" />
+        <path d="M16 2v4" />
+        <path d="M8 2v4" />
+        <path d="M3 10h18" />
+        <path d="M19 7 21 9 M21 7 19 9" stroke-width="1.2" opacity="0.5" />
+      </svg>
+      <p className="text-xs text-gray-500">Обложки нет</p>
+    </div>
+  </div>
+)
 
 const mapDbEvent = (db) => ({
   id: db.id,
@@ -66,6 +82,21 @@ const mapDbComment = (c) => ({
       minute: '2-digit',
     }),
 })
+
+const isSameOrContained = (a, b) => {
+  if (!a || !b) return false
+  const al = String(a).trim().toLowerCase()
+  const bl = String(b).trim().toLowerCase()
+  return al === bl || al.includes(bl) || bl.includes(al)
+}
+
+const pickPrimaryVenue = (a, b) => {
+  const v = String(a || '').trim()
+  const l = String(b || '').trim()
+  if (!v) return l
+  if (!l) return v
+  return l.length >= v.length ? l : v
+}
 
 function App() {
   const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
@@ -107,6 +138,10 @@ function App() {
   )
   const [modalId, setModalId] = useState(null)
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
+  const [brokenImages, setBrokenImages] = useState(new Set())
+  const [lightboxOpen, setLightboxOpen] = useState(false)
+  const [lightboxEventId, setLightboxEventId] = useState(null)
+  const [lightboxImageIndex, setLightboxImageIndex] = useState(0)
   const [activeCategory, setActiveCategory] = useState('Все')
   const [newName, setNewName] = useState('')
   const [newText, setNewText] = useState('')
@@ -200,6 +235,21 @@ function App() {
   }, [])
 
   useEffect(() => {
+    if (!lightboxOpen) return
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        closeLightbox()
+      } else if (e.key === 'ArrowLeft') {
+        prevLightboxImage()
+      } else if (e.key === 'ArrowRight') {
+        nextLightboxImage()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [lightboxOpen, lightboxImages.length])
+
+  useEffect(() => {
     saveToStorage(STORAGE_KEYS.events, events)
   }, [events])
   useEffect(() => {
@@ -279,7 +329,30 @@ function App() {
     setCurrentImageIndex(0)
   }
 
-  const closeModal = () => setModalId(null)
+  const closeModal = () => {
+    setModalId(null)
+    setLightboxOpen(false)
+  }
+
+  const openLightbox = (eventId, index = 0) => {
+    const ev = events.find((e) => e.id === eventId)
+    const images = ev?.images || []
+    setLightboxEventId(eventId)
+    setLightboxImageIndex(Math.min(Math.max(index, 0), images.length - 1 || 0))
+    setLightboxOpen(true)
+  }
+
+  const closeLightbox = () => setLightboxOpen(false)
+
+  const prevLightboxImage = () => {
+    if (lightboxImages.length <= 1) return
+    setLightboxImageIndex((i) => (i - 1 + lightboxImages.length) % lightboxImages.length)
+  }
+
+  const nextLightboxImage = () => {
+    if (lightboxImages.length <= 1) return
+    setLightboxImageIndex((i) => (i + 1) % lightboxImages.length)
+  }
 
   const handleImageChange = (e) => {
     const files = Array.from(e.target.files).slice(0, 3)
@@ -293,6 +366,15 @@ function App() {
     })
     Promise.all(readers).then((results) => {
       setPreviewImages(results)
+    })
+  }
+
+  const handleImageError = (e, id) => {
+    e.target.style.display = 'none'
+    setBrokenImages((prev) => {
+      const next = new Set(prev)
+      next.add(id)
+      return next
     })
   }
 
@@ -510,17 +592,7 @@ function App() {
     }
   }
 
-  const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
-
-  const formatDate = (dateStr, timeStr) => {
-    if (!dateStr) return ''
-    const d = new Date(dateStr)
-    if (isNaN(d.getTime())) return dateStr
-    const day = d.getDate()
-    const month = MONTHS[d.getMonth()]
-    const time = timeStr || d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    return `${day} ${month} • ${time}`
-  }
+  const formatDate = (dateStr, timeStr) => formatEventDateTime(dateStr, timeStr)
 
   const toDbEvent = (formData, images) => ({
     title: formData.title,
@@ -558,12 +630,9 @@ function App() {
       category: (!CATEGORIES.includes(ev.category) || ev.category === 'Другое') ? 'Другое' : ev.category,
       date: ev.rawDate ? ev.rawDate : (() => {
         const [datePart] = ev.date.split(' • ')
-        const [dayStr, monthStr] = datePart.split(' ')
-        const monthIdx = MONTHS.indexOf(monthStr)
-        const year = new Date().getFullYear()
-        const day = Number(dayStr)
-        if (monthIdx === -1 || isNaN(day)) return ''
-        return `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+        const d = parseDateInput(datePart)
+        if (!d) return ''
+        return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
       })(),
       time: ev.rawTime ? ev.rawTime : (() => {
         const [, timePart] = ev.date.split(' • ')
@@ -625,6 +694,11 @@ function App() {
     }
 
     setEvents((prev) => prev.map((ev) => (ev.id === editingEventId ? updatedEvent : ev)))
+    setBrokenImages((prev) => {
+      const next = new Set(prev)
+      next.delete(editingEventId)
+      return next
+    })
     setEditingEventId(null)
     setEditFormData(null)
     setFormData({
@@ -696,6 +770,9 @@ function App() {
 
   const event = events.find((e) => e.id === modalId)
   const eventComments = comments[modalId] || []
+
+  const lightboxEvent = lightboxEventId ? events.find((e) => e.id === lightboxEventId) : null
+  const lightboxImages = lightboxEvent?.images || []
   return (
     <div className="min-h-screen bg-gray-900 text-gray-100" onClick={() => { setMenu(null); setIsMoreCategoriesOpen(false) }}>
       <div className="max-w-6xl mx-auto px-4 py-8">
@@ -796,17 +873,26 @@ function App() {
             <article
               key={event.id}
               onClick={() => openModal(event.id)}
-              className="bg-gray-800 rounded-xl overflow-hidden border border-gray-700 hover:border-purple-500/50 transition-all group cursor-pointer"
+              className="flex flex-col h-full bg-gray-800 rounded-xl overflow-hidden border border-gray-700 hover:border-purple-500/50 transition-all group cursor-pointer"
             >
               <div className="relative h-48 overflow-hidden bg-gradient-to-br from-purple-900/50 via-gray-900/50 to-purple-900/50">
-                <img
-                  src={event.images[0]}
-                  alt={event.title}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
+                {!event.images?.[0] || brokenImages.has(event.id) ? (
+                  <FallbackCover className="z-0" />
+                ) : (
+                  <img
+                    src={event.images[0]}
+                    alt={event.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 z-0 cursor-pointer"
+                    onError={(e) => handleImageError(e, event.id)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      openLightbox(event.id, 0)
+                    }}
+                  />
+                )}
                 <div className="absolute inset-0 bg-black/40 group-hover:bg-black/20 transition-all" />
                 <span
-                  className={`absolute top-3 left-3 px-2 py-1 rounded text-xs font-semibold text-white backdrop-blur ${
+                  className={`absolute top-3 left-3 z-10 px-2 py-1 rounded text-xs font-semibold text-white backdrop-blur ${
                     event.category === 'От людей'
                       ? 'bg-orange-500/90 shadow-lg shadow-orange-500/30'
                       : 'bg-purple-600/90'
@@ -824,25 +910,33 @@ function App() {
                         setMenu({ id: event.id, x: e.clientX, y: e.clientY + 8 })
                       }
                     }}
-                    className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/50 backdrop-blur-sm text-white text-[12px] flex items-center justify-center hover:bg-black/70 transition-colors active:bg-black/80"
+                    className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-black/50 backdrop-blur-sm text-white text-[12px] flex items-center justify-center hover:bg-black/70 transition-colors active:bg-black/80"
                     aria-label="Еще действия"
                   >
                     ⋮
                   </button>
                 )}
               </div>
-              <div className="p-5">
+              <div className="p-5 flex flex-col flex-1">
                 <h2 className="text-xl font-bold text-white mb-1">{event.title}</h2>
-                <p className="text-gray-400 text-sm mb-3">{event.date}</p>
+                <p className="text-gray-400 text-sm mb-3">{formatEventDate(event)}</p>
                 {event.location_area && event.location_area !== 'Рыбинск' && (
                   <span className="inline-block mb-2 text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-900/50 text-amber-200 border border-amber-700/50 uppercase tracking-wider">
                     {event.location_area}
                   </span>
                 )}
-                {event.venue_name ? (
-                  <p className="text-sm font-medium text-gray-300">{event.venue_name}</p>
-                ) : null}
-                <p className="text-gray-300 text-sm mb-4">{event.place}</p>
+                {event.venue_name && event.place && isSameOrContained(event.venue_name, event.place) ? (
+                  <p className="text-sm font-medium text-gray-300 mb-4">
+                    {pickPrimaryVenue(event.venue_name, event.place)}
+                  </p>
+                ) : (
+                  <>
+                    {event.venue_name && (
+                      <p className="text-sm font-medium text-gray-300">{event.venue_name}</p>
+                    )}
+                    <p className="text-gray-300 text-sm mb-4">{event.place}</p>
+                  </>
+                )}
                 {event.maxParticipants && (
                   <div className="mb-3">
                     <div className="flex justify-between text-xs text-gray-400 mb-1">
@@ -867,7 +961,7 @@ function App() {
                     </div>
                   </div>
                 )}
-                <div className="flex items-center justify-between">
+                <div className="mt-auto pt-4 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <button
                       onClick={(e) => handleInterested(event.id, e)}
@@ -954,11 +1048,17 @@ function App() {
               </button>
 
               <div className="relative h-64 bg-gray-900">
-                <img
-                  src={event.images[currentImageIndex]}
-                  alt={event.title}
-                  className="w-full h-full object-contain"
-                />
+                {!event.images?.[currentImageIndex] || brokenImages.has(event.id) ? (
+                  <FallbackCover className="z-0" />
+                ) : (
+                  <img
+                    src={event.images[currentImageIndex]}
+                    alt={event.title}
+                    className="w-full h-full object-contain cursor-pointer hover:scale-105 transition-transform duration-300"
+                    onClick={() => openLightbox(modalId, currentImageIndex)}
+                    onError={(e) => handleImageError(e, event.id)}
+                  />
+                )}
                 <div className="absolute inset-0 bg-black/20" />
                 <div className="absolute bottom-2 left-2 right-2 p-2 flex gap-2 overflow-x-auto pb-4">
                   {event.images.map((img, i) => (
@@ -972,6 +1072,7 @@ function App() {
                           : 'border-transparent hover:border-gray-500'
                       }`}
                       onClick={() => setCurrentImageIndex(i)}
+                      onError={(e) => (e.target.style.display = 'none')}
                     />
                   ))}
                 </div>
@@ -1022,7 +1123,7 @@ function App() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6 text-sm text-gray-400">
                   <div>
                     <span className="block text-white font-medium mb-1">Дата</span>
-                    {event.date}
+                    {formatEventDate(event)}
                   </div>
                   <div>
                     <span className="block text-white font-medium mb-1">Место</span>
@@ -1039,14 +1140,25 @@ function App() {
                       {event.location_area}
                     </span>
                   )}
-                  {event.venue_name && (
+                  {event.venue_name && event.address && isSameOrContained(event.venue_name, event.address) ? (
                     <>
                       <span className="block text-white font-semibold mb-1">Место проведения</span>
-                      <p className="text-gray-300 leading-relaxed">{event.venue_name}</p>
+                      <p className="text-gray-300 leading-relaxed">
+                        {pickPrimaryVenue(event.venue_name, event.address)}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      {event.venue_name && (
+                        <>
+                          <span className="block text-white font-semibold mb-1">Место проведения</span>
+                          <p className="text-gray-300 leading-relaxed">{event.venue_name}</p>
+                        </>
+                      )}
+                      <span className="block text-white font-semibold mb-2">Адрес</span>
+                      <p className="text-gray-300 leading-relaxed">{event.address}</p>
                     </>
                   )}
-                  <span className="block text-white font-semibold mb-2">Адрес</span>
-                  <p className="text-gray-300 leading-relaxed">{event.address}</p>
                 </div>
 
                 {event.discounts && (
@@ -1141,6 +1253,62 @@ function App() {
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {lightboxOpen && lightboxEvent && (
+          <div
+            className="fixed inset-0 z-[60] bg-black/80 flex items-center justify-center p-4 md:p-6"
+            onMouseDown={(e) => { if (e.target === e.currentTarget) closeLightbox() }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Просмотр фотографии"
+          >
+            <button
+              onClick={closeLightbox}
+              className="absolute top-4 right-4 z-40 text-gray-400 hover:text-white text-2xl leading-none"
+              aria-label="Закрыть"
+            >
+              ×
+            </button>
+            {lightboxImages.length > 1 && (
+              <>
+                <button
+                  onClick={(e) => { e.stopPropagation(); prevLightboxImage() }}
+                  className="absolute left-4 top-1/2 -translate-y-1/2 z-40 w-10 h-10 rounded-full bg-black/60 backdrop-blur-sm text-white text-xl flex items-center justify-center hover:bg-black/80 transition-colors"
+                  aria-label="Предыдущее изображение"
+                >
+                  ‹
+                </button>
+                <button
+                  onClick={(e) => { e.stopPropagation(); nextLightboxImage() }}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 z-40 w-10 h-10 rounded-full bg-black/60 backdrop-blur-sm text-white text-xl flex items-center justify-center hover:bg-black/80 transition-colors"
+                  aria-label="Следующее изображение"
+                >
+                  ›
+                </button>
+                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-sm text-xs text-white font-mono border border-white/20">
+                  {lightboxImageIndex + 1} / {lightboxImages.length}
+                </div>
+              </>
+            )}
+            <div
+              className="relative z-10 flex items-center justify-center max-w-3xl max-h-[80vh]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {!lightboxImages[lightboxImageIndex] ? (
+                <div className="flex flex-col items-center justify-center w-full max-w-3xl max-h-[80vh] rounded-xl bg-gray-900 border border-gray-700 text-gray-500 text-sm">
+                  Изображение недоступно
+                </div>
+              ) : (
+                <img
+                  src={lightboxImages[lightboxImageIndex]}
+                  alt={lightboxEvent.title}
+                  className="max-w-3xl max-h-[80vh] object-contain rounded-xl border border-white/10 shadow-2xl bg-black"
+                  onError={(e) => (e.target.style.display = 'none')}
+                />
+              )}
             </div>
           </div>
         )}
