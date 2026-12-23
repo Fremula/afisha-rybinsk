@@ -36,7 +36,7 @@ function saveToStorage(key, value) {
 const FallbackCover = ({ className = '' }) => (
   <div className={`absolute inset-0 z-0 flex items-center justify-center ${className}`} aria-hidden="true">
     <div className="w-full h-full bg-gradient-to-br from-gray-800 via-gray-900 to-gray-800/90 flex flex-col items-center justify-center gap-3 p-6">
-      <svg className="w-12 h-12 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <svg className="w-12 h-12 text-gray-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="4" width="18" height="18" rx="2" />
         <path d="M16 2v4" />
         <path d="M8 2v4" />
@@ -421,6 +421,7 @@ function App() {
       images: previewImages.length > 0 ? previewImages : [jazzCover],
       interested: 0,
       isCustom: true,
+      ownerToken: ownerToken,
     }
 
     setEvents((prev) => [...prev, newEvent])
@@ -601,7 +602,7 @@ function App() {
         ? Math.max(1, Number(formData.maxParticipants) || 1)
         : null,
     description: formData.description || 'Описание не добавлено',
-    rules: formData.rules ? formData.rules.split('\\n').filter(Boolean) : [],
+    rules: formData.rules ? formData.rules.split('\n').filter(Boolean) : [],
     images: images.length > 0 ? images : [jazzCover],
     interested: 0,
     is_custom: true,
@@ -660,6 +661,7 @@ function App() {
       ...editFormData,
       id: editingEventId,
       isCustom: originalEvent?.isCustom ?? true,
+      ownerToken: originalEvent?.ownerToken || ownerToken,
       title: editFormData.title,
       category: editFormData.category,
       customCategory: '',
@@ -706,15 +708,18 @@ function App() {
     })
     setPreviewImages([])
     if (useSupabase) {
-      await runCloud(async () => {
+      try {
         const updatePayload = toDbEvent(editFormData, previewImages.length > 0 ? previewImages : [jazzCover])
         updatePayload.interested = originalEvent?.interested ?? 0
-        await supabase
+        const { error } = await supabase
           .from('events')
           .update(updatePayload)
           .eq('id', editingEventId)
           .eq('owner_token', ownerToken)
-      })
+        if (error) throw error
+      } catch (err) {
+        alert('Ошибка при сохранении изменений: ' + err.message)
+      }
     }
     setCreateModalOpen(false)
   }
@@ -922,9 +927,11 @@ function App() {
                 <h2 className="text-xl font-bold text-white mb-1">{event.title}</h2>
                 <p className="text-gray-400 text-sm mb-3">{formatEventDate(event)}</p>
                 {event.location_area && event.location_area !== 'Рыбинск' && (
-                  <span className="inline-block mb-2 text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-900/50 text-amber-200 border border-amber-700/50 uppercase tracking-wider">
-                    {event.location_area}
-                  </span>
+                  <div className="mb-2">
+                    <span className="inline-block mb-2 text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-900/50 text-amber-200 border border-amber-700/50 uppercase tracking-wider">
+                      {event.location_area}
+                    </span>
+                  </div>
                 )}
                 {event.venue_name && event.place && isSameOrContained(event.venue_name, event.place) ? (
                   <p className="text-sm font-medium text-gray-300 mb-4">
@@ -1528,7 +1535,7 @@ function App() {
                   <label className="block text-sm font-medium text-gray-300 mb-1">
                     Район / локация
                   </label>
-                  <input
+                  <select
                     value={editingEventId ? editFormData?.location_area : formData.location_area}
                     onChange={(e) => {
                       if (editingEventId) {
@@ -1537,9 +1544,22 @@ function App() {
                         setFormData({ ...formData, location_area: e.target.value })
                       }
                     }}
-                    placeholder="Например, Дёмино, Кстово (оставьте пустым для Рыбинска)"
                     className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white focus:ring-2 focus:ring-purple-500 outline-none text-sm"
-                  />
+                  >
+                    <option value="">Рыбинск (по умолчанию)</option>
+                    <option value="Дёмино">Дёмино</option>
+                    <option value="Кстово">Кстово</option>
+                    <option value="Коприно">Коприно</option>
+                    <option value="Рыбинский район">Рыбинский район</option>
+                    {(() => {
+                      const val = editingEventId ? editFormData?.location_area : formData.location_area
+                      const known = ['', 'Дёмино', 'Кстово', 'Коприно', 'Рыбинский район']
+                      if (val && !known.includes(val)) {
+                        return <option key="custom-location" value={val}>{val}</option>
+                      }
+                      return null
+                    })()}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-300 mb-1">
