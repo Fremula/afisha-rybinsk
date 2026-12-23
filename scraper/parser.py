@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Afisha Rybinsk scraper.
 
-Fetches recent posts from VK communities, classifies them with Groq (LLaMA),
-stores new events in Supabase and sends a Telegram summary.
+Fetches recent posts from VK communities, classifies them with Google Gemini
+(gemini-2.5-flash), stores new events in Supabase and sends a Telegram summary.
 Run: python scraper/parser.py
 """
 
@@ -41,14 +41,16 @@ VK_GROUPS: List[str] = [
     "okzrybinsk",
     "dkvempel",
     "rybmus",
-    "demino_ski",
+    "demino_live",
 ]
 POSTS_PER_GROUP = 10
 # Временно расширено до 7 дней, чтобы первые запуски заполнили афишу выходных.
 HOURS_WINDOW = 168
 
-MISTRAL_API_URL = "https://api.groq.com/openai/v1/chat/completions"
-MISTRAL_MODEL = "llama-3.3-70b-versatile"
+MISTRAL_API_URL = (
+    f"https://generativelanguage.googleapis.com/v1beta"
+    f"/models/gemini-2.5-flash:generateContent?key={MISTRAL_API_KEY}"
+)
 
 ALLOWED_CATEGORIES = [
     "От людей",
@@ -199,31 +201,26 @@ def call_mistral(text: str) -> Optional[Dict[str, Any]]:
         "discounts, restrictions, max_participants — null, если не указаны. "
         "Верни только валидный JSON без дополнительного текста."
     )
+    prompt = system_prompt + "\n\nТекст поста:\n" + text
     headers = {
-        "Authorization": f"Bearer {MISTRAL_API_KEY}",
         "Content-Type": "application/json",
     }
     payload = {
-        "model": MISTRAL_MODEL,
-        "response_format": {"type": "json_object"},
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": f"Текст поста:\n{text}"},
-        ],
-        "temperature": 0.2,
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json"},
     }
+    response = None
     try:
         response = requests.post(
             MISTRAL_API_URL, headers=headers, json=payload, timeout=60
         )
         response.raise_for_status()
-        data = response.json()
     except Exception as exc:
-        log(f"Ошибка Groq API: {exc}")
+        body = response.text if response is not None else ""
+        log(f"Ошибка LLM API: {exc}\n{body}")
         return None
-    content = (
-        data.get("choices", [{}])[0].get("message", {}).get("content", "")
-    )
+    data = response.json()
+    content = data["candidates"][0]["content"]["parts"][0]["text"]
     if not content:
         return None
     try:
