@@ -49,7 +49,7 @@ HOURS_WINDOW = 168
 
 MISTRAL_API_URL = (
     f"https://generativelanguage.googleapis.com/v1beta"
-    f"/models/gemini-2.5-flash:generateContent?key={MISTRAL_API_KEY}"
+    f"/models/gemini-3.5-flash-lite:generateContent?key={MISTRAL_API_KEY}"
 )
 
 ALLOWED_CATEGORIES = [
