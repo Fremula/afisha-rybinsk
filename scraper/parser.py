@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Afisha Rybinsk scraper.
 
-Fetches recent posts from VK communities, classifies them with Mistral AI,
+Fetches recent posts from VK communities, classifies them with Groq (LLaMA),
 stores new events in Supabase and sends a Telegram summary.
 Run: python scraper/parser.py
 """
@@ -21,10 +21,17 @@ load_dotenv()
 
 VK_SERVICE_TOKEN = os.getenv("VK_SERVICE_TOKEN")
 MISTRAL_API_KEY = os.getenv("MISTRAL_API_KEY")
-SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_URL = os.getenv("SUPABASE_URL") or ""
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 TG_BOT_TOKEN = os.getenv("TG_BOT_TOKEN")
 TG_CHAT_ID = os.getenv("TG_CHAT_ID")
+
+# Нормализация SUPABASE_URL при запуске: убрать пробелы,
+# убра завершающие слэши, дописать схему https://, если она не задана.
+SUPABASE_URL = SUPABASE_URL.strip()
+if SUPABASE_URL and not SUPABASE_URL.startswith(("http://", "https://")):
+    SUPABASE_URL = "https://" + SUPABASE_URL
+SUPABASE_URL = SUPABASE_URL.rstrip("/")
 
 VK_API_VERSION = "5.199"
 VK_GROUPS: List[str] = [
@@ -34,13 +41,14 @@ VK_GROUPS: List[str] = [
     "okzrybinsk",
     "dkvempel",
     "rybmus",
-    "demino_sport",
+    "demino_ski",
 ]
 POSTS_PER_GROUP = 10
-HOURS_WINDOW = 48
+# Временно расширено до 7 дней, чтобы первые запуски заполнили афишу выходных.
+HOURS_WINDOW = 168
 
-MISTRAL_API_URL = "https://api.mistral.ai/v1/chat/completions"
-MISTRAL_MODEL = "mistral-small-latest"
+MISTRAL_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+MISTRAL_MODEL = "llama-3.3-70b-versatile"
 
 ALLOWED_CATEGORIES = [
     "От людей",
@@ -86,9 +94,15 @@ def vk_api(method: str, params: Dict[str, Any]) -> Dict[str, Any]:
     response.raise_for_status()
     data = response.json()
     if "error" in data:
+        error_code = data["error"].get("error_code")
+        if error_code == 100:
+            log(
+                f"[WARNING] VK API ошибка 100 "
+                f"({data['error'].get('error_msg')}): домен пропускается"
+            )
+            return {}
         raise RuntimeError(
-            f"VK API error {data['error'].get('error_code')}: "
-            f"{data['error'].get('error_msg')}"
+            f"VK API error {error_code}: {data['error'].get('error_msg')}"
         )
     return data["response"]
 
@@ -205,7 +219,7 @@ def call_mistral(text: str) -> Optional[Dict[str, Any]]:
         response.raise_for_status()
         data = response.json()
     except Exception as exc:
-        log(f"Ошибка Mistral API: {exc}")
+        log(f"Ошибка Groq API: {exc}")
         return None
     content = (
         data.get("choices", [{}])[0].get("message", {}).get("content", "")
@@ -399,6 +413,12 @@ def process_group(domain: str) -> List[Dict[str, Any]]:
 
 
 def main() -> None:
+    if not SUPABASE_URL:
+        log(
+            "Ошибка: SUPABASE_URL не задан. "
+            "Укажите корректный URL Supabase в переменной окружения SUPABASE_URL."
+        )
+        return
     require_env()
     log(
         f"Парсер запущен. Групп: {len(VK_GROUPS)}, "
