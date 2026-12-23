@@ -235,21 +235,6 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (!lightboxOpen) return
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        closeLightbox()
-      } else if (e.key === 'ArrowLeft') {
-        prevLightboxImage()
-      } else if (e.key === 'ArrowRight') {
-        nextLightboxImage()
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [lightboxOpen, lightboxImages.length])
-
-  useEffect(() => {
     saveToStorage(STORAGE_KEYS.events, events)
   }, [events])
   useEffect(() => {
@@ -773,6 +758,20 @@ function App() {
 
   const lightboxEvent = lightboxEventId ? events.find((e) => e.id === lightboxEventId) : null
   const lightboxImages = lightboxEvent?.images || []
+  useEffect(() => {
+  if (!lightboxOpen) return
+  const handleKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      closeLightbox()
+    } else if (e.key === 'ArrowLeft') {
+      prevLightboxImage()
+    } else if (e.key === 'ArrowRight') {
+      nextLightboxImage()
+    }
+  }
+  document.addEventListener('keydown', handleKeyDown)
+  return () => document.removeEventListener('keydown', handleKeyDown)
+}, [lightboxOpen, lightboxImages.length])
   return (
     <div className="min-h-screen bg-gray-900 text-gray-100" onClick={() => { setMenu(null); setIsMoreCategoriesOpen(false) }}>
       <div className="max-w-6xl mx-auto px-4 py-8">
